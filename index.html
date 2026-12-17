@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meu dinheiro</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f6f5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Meu dinheiro">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="App de controle de finanças pessoais. Você registra gastos e receitas (inclusive escrevendo em linguagem natural, como 'gastei 45 no uber ontem'), vê gráficos por categoria e por dia, e conversa com um assistente de IA que analisa seus gastos. Visual limpo, verde e creme, com modo escuro. Parecido com um app de orçamento pessoal.">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a64;--line:#e6e4dc;--accent:#2f6f5e;--accent-ink:#fff;--out:#b4472f;--in:#2f6f5e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--ink:#f0eee6;--mute:#9a988f;--line:#2e2d2a;--accent:#6fc2a8;--accent-ink:#10231d;--out:#e08a72;--in:#6fc2a8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:720px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 14px calc(64px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:15px;margin:0 0 10px;letter-spacing:.02em;color:var(--mute);font-weight:600;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:11px 16px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1>Meu dinheiro</h1>
+    <div class="mute small" id="storeNote">Carregando…</div>
+  </div>
+  <div style="width:170px"><input type="month" id="month" aria-label="Mês"></div>
+</header>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tile .l{font-size:12px;color:var(--mute)}
+.tile .v{font-size:18px;font-weight:700;margin-top:2px;white-space:nowrap}
+.v.out{color:var(--out)}.v.in{color:var(--in)}
+@media(max-width:420px){.tile .v{font-size:15px}}
+</style>
+<section class="tiles" style="margin-top:12px">
+  <div class="tile"><div class="l">Gastos</div><div class="v out" id="tOut">—</div></div>
+  <div class="tile"><div class="l">Receitas</div><div class="v in" id="tIn">—</div></div>
+  <div class="tile"><div class="l">Saldo</div><div class="v" id="tBal">—</div></div>
+</section>
+
+<style>
+.quick{display:flex;gap:8px}
+.quick input{flex:1}
+.hint{margin-top:8px}
+.form{display:none;margin-top:14px;gap:10px;grid-template-columns:1fr 1fr}
+.form.open{display:grid}
+.form .full{grid-column:1/-1}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;padding:10px}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.mic{flex:none;width:46px;border:1px solid var(--line);background:transparent;border-radius:10px;font-size:18px;padding:0}
+.mic.rec{background:var(--out);border-color:var(--out);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+.flash{animation:fl 1.2s}
+@keyframes fl{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+</style>
+<section class="card" id="addCard">
+  <h2>Adicionar</h2>
+  <div class="quick">
+    <input id="nl" placeholder="Ex.: gastei 45 no uber ontem" autocomplete="off">
+    <button class="mic" type="button" id="nlMic" aria-label="Falar">🎤</button>
+    <button class="btn" id="nlBtn">Entender</button>
+  </div>
+  <div style="margin-top:10px"><button class="btn ghost" type="button" id="photoBtn" style="width:100%">📷 Foto do cupom fiscal</button><input type="file" id="photo" accept="image/*" hidden></div>
+  <div class="mute small hint" id="nlMsg">Escreva do seu jeito e a IA preenche o lançamento. Ou <a href="#" id="manual" style="color:var(--accent)">preencha manualmente</a>.</div>
+  <form class="form" id="form">
+    <div class="seg full" role="group" aria-label="Tipo">
+      <button type="button" id="tpOut" class="on">Gasto</button>
+      <button type="button" id="tpIn">Receita</button>
+    </div>
+    <input id="fAmount" inputmode="decimal" placeholder="Valor (R$)" aria-label="Valor" required>
+    <input id="fDate" type="date" aria-label="Data" required>
+    <input id="fDesc" class="full" placeholder="Descrição (ex.: Almoço)" aria-label="Descrição" required>
+    <input id="fPlace" class="full" placeholder="Onde foi (ex.: Mercado Extra)" aria-label="Local">
+    <input id="fItems" class="full" placeholder="Itens (opcional)" aria-label="Itens">
+    <select id="fCat" class="full" aria-label="Categoria"></select>
+    <button class="btn full" type="submit">Salvar lançamento</button>
+  </form>
+</section>
+
+<style>
+.donutWrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.donutWrap svg{width:150px;height:150px;flex:none}
+.legend{flex:1;min-width:180px;display:grid;gap:6px}
+.lg{display:flex;align-items:center;gap:8px;font-size:14px}
+.lg i{width:10px;height:10px;border-radius:3px;flex:none}
+.lg span:nth-child(3){margin-left:auto;font-variant-numeric:tabular-nums}
+.empty{padding:18px 4px;color:var(--mute);text-align:center}
+</style>
+<section class="card">
+  <h2>Para onde foi o dinheiro</h2>
+  <div id="catBox"></div>
+</section>
+
+<section class="card">
+  <h2>Gastos por dia</h2>
+  <div id="dayBox"></div>
+</section>
+
+<style>
+.chat{display:flex;flex-direction:column;gap:10px}
+.msgs{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
+.m{padding:10px 12px;border-radius:14px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
+.m.u{align-self:flex-end;background:var(--accent);color:var(--accent-ink)}
+.m.a{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 12px;font-size:13px}
+.ask{display:flex;gap:8px}
+.ask input{flex:1}
+</style>
+<section class="card">
+  <h2>Pergunte à IA</h2>
+  <div class="chat">
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="ask" id="askForm">
+      <input id="q" placeholder="Pergunte sobre seus gastos…" autocomplete="off" aria-label="Pergunta">
+      <button class="mic" type="button" id="qMic" aria-label="Falar">🎤</button>
+      <button class="btn" id="askBtn" type="submit">Enviar</button>
+    </form>
+    <details style="margin-top:4px"><summary class="small" style="cursor:pointer">Configurar IA</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
+        <input id="keyIn" type="password" placeholder="Chave de API da Anthropic (sk-ant-...)" autocomplete="off" aria-label="Chave de API">
+        <div style="display:flex;gap:8px"><button class="btn" type="button" id="keySave">Salvar chave</button><button class="btn ghost" type="button" id="keyClear">Remover</button></div>
+        <div class="mute small" id="keyMsg">A chave fica só neste aparelho. Crie uma em console.anthropic.com. O uso da IA é cobrado na sua conta da API.</div>
+      </div>
+    </details>
+    <div class="mute small">A IA lê seus lançamentos dos últimos meses para responder. Ela pode errar: confira os números na lista.</div>
+  </div>
+</section>
+
+<style>
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.row .x{border:0;background:transparent;color:var(--mute);font-size:20px;line-height:1;padding:4px 8px}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:6px;color:var(--mute)}
+</style>
+<section class="card">
+  <h2>Lançamentos do mês</h2>
+  <div id="list"></div>
+  <div id="demoRow" style="margin-top:10px"></div>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn ghost" type="button" id="exp">Exportar backup</button>
+    <button class="btn ghost" type="button" id="impBtn">Importar backup</button>
+    <input type="file" id="imp" accept="application/json" style="display:none">
+  </div>
+</section>
+
+</main>
+
+<script>
+(function(){
+const CATS_OUT=['Alimentação','Mercado','Transporte','Moradia','Saúde','Lazer','Compras','Assinaturas','Educação','Outros'];
+const CATS_IN=['Salário','Outras receitas'];
+const COLORS=['#2f6f5e','#d98a3d','#4b7bb5','#b4472f','#8a5fb0','#c9a227','#3f9aa8','#7a8a3a','#c2607f','#77746b'];
+const colorOf=c=>{const i=CATS_OUT.indexOf(c);return i<0?'#77746b':COLORS[i]};
+const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const fmtDate=s=>s.slice(8,10)+'/'+s.slice(5,7);
+
+let txs=[];
+let month=todayStr().slice(0,7);
+let type='out';
+
+/* ---------- armazenamento ---------- */
+const LS='fin_tx_v1';
+const Store={mode:'mem',col:null,
+  async init(){
+    let db=null,id=null;
+    try{
+      if(false){
+        db=await claude.use('db');
+        const u=await claude.use('user');
+        if(db&&u) id=await u.id();
+      }
+    }catch(e){db=null}
+    if(db&&id){
+      this.mode='db';this.col=db.collection('data/users/'+id);
+      $('storeNote').textContent='Salvo na sua conta, só você vê.';
+      try{
+        this.col.onSnapshot(s=>{txs=s.docs.map(d=>({...d.data()}));renderAll()},()=>{});
+      }catch(e){}
+      return;
+    }
+    this.mode='local';
+    $('storeNote').textContent='Salvo só neste aparelho. Use Exportar para fazer backup.';
+    try{txs=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){txs=[]}
+    renderAll();
+  },
+  saveLocal(){if(this.mode==='local'){try{localStorage.setItem(LS,JSON.stringify(txs))}catch(e){}}},
+  async put(t){
+    txs=txs.filter(x=>x.id!==t.id).concat(t);renderAll();
+    if(this.mode==='db'){try{await this.col.doc(t.id).set(t)}catch(e){}}else this.saveLocal();
+  },
+  async del(id){
+    txs=txs.filter(x=>x.id!==id);renderAll();
+    if(this.mode==='db'){try{await this.col.doc(id).delete()}catch(e){}}else this.saveLocal();
+  }
+};
+const newId=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- cálculos ---------- */
+const inMonth=m=>txs.filter(t=>t.date&&t.date.slice(0,7)===m);
+const sum=a=>a.reduce((s,t)=>s+t.amount,0);
+function prevMonth(m){let y=+m.slice(0,4),mo=+m.slice(5,7)-1;if(mo<1){mo=12;y--}return y+'-'+pad(mo)}
+function byCat(list){const o={};list.forEach(t=>{o[t.cat]=(o[t.cat]||0)+t.amount});return Object.entries(o).sort((a,b)=>b[1]-a[1])}
+
+/* ---------- renderização ---------- */
+function renderAll(){
+  const list=inMonth(month);
+  const outs=list.filter(t=>t.type==='out'),ins=list.filter(t=>t.type==='in');
+  const o=sum(outs),i=sum(ins);
+  $('tOut').textContent=brl.format(o);
+  $('tIn').textContent=brl.format(i);
+  const b=$('tBal');b.textContent=brl.format(i-o);b.className='v '+(i-o>=0?'in':'out');
+  renderCats(outs,o);renderDays(outs);renderList(list);renderChips();
+}
+function renderCats(outs,total){
+  const box=$('catBox');
+  if(!outs.length){box.innerHTML='<div class="empty">Nenhum gasto neste mês ainda.</div>';return}
+  const cats=byCat(outs);let acc=0,segs='';
+  cats.forEach(([c,v])=>{
+    const p=v/total*100;
+    segs+='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="'+colorOf(c)+'" stroke-width="6" stroke-dasharray="'+p.toFixed(3)+' '+(100-p).toFixed(3)+'" stroke-dashoffset="'+(25-acc).toFixed(3)+'"></circle>';
+    acc+=p;
+  });
+  const leg=cats.map(([c,v])=>'<div class="lg"><i style="background:'+colorOf(c)+'"></i><span>'+esc(c)+'</span><span>'+brl.format(v)+' · '+Math.round(v/total*100)+'%</span></div>').join('');
+  box.innerHTML='<div class="donutWrap"><svg viewBox="0 0 42 42" role="img" aria-label="Gastos por categoria"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line)" stroke-width="6"></circle>'+segs+'</svg><div class="legend">'+leg+'</div></div>';
+}
+function renderDays(outs){
+  const box=$('dayBox');
+  if(!outs.length){box.innerHTML='<div class="empty">Sem dados para mostrar.</div>';return}
+  const y=+month.slice(0,4),mo=+month.slice(5,7),n=new Date(y,mo,0).getDate();
+  const d=Array(n).fill(0);outs.forEach(t=>{d[+t.date.slice(8,10)-1]+=t.amount});
+  const max=Math.max(...d),W=600,H=140,bw=W/n;
+  let bars='';
+  d.forEach((v,k)=>{
+    const h=v?Math.max(3,v/max*(H-24)):0;
+    bars+='<rect x="'+(k*bw+1.5).toFixed(1)+'" y="'+(H-16-h).toFixed(1)+'" width="'+(bw-3).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="2" fill="var(--accent)"><title>Dia '+(k+1)+': '+brl.format(v)+'</title></rect>';
+  });
+  [1,Math.ceil(n/3),Math.ceil(2*n/3),n].forEach(k=>{
+    bars+='<text x="'+((k-1)*bw+bw/2).toFixed(1)+'" y="'+(H-2)+'" font-size="11" text-anchor="middle" fill="var(--mute)">'+k+'</text>';
+  });
+  box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img" aria-label="Gastos por dia">'+bars+'</svg><div class="mute small">Maior dia: '+brl.format(max)+'</div>';
+}
+function renderList(list){
+  const box=$('list');
+  const sorted=[...list].sort((a,b)=>b.date.localeCompare(a.date)||(b.created||0)-(a.created||0));
+  if(!sorted.length){box.innerHTML='<div class="empty">Nada por aqui. Adicione seu primeiro lançamento acima.</div>'}
+  else box.innerHTML=sorted.map(t=>'<div class="row"><span class="dot" style="background:'+(t.type==='in'?'var(--in)':colorOf(t.cat))+'"></span><div class="t"><b>'+esc(t.desc)+(t.demo?'<span class="tag">exemplo</span>':'')+'</b><span class="mute small">'+esc(t.cat)+' · '+fmtDate(t.date)+(t.place?' · '+esc(t.place):'')+'</span>'+(t.items?'<span class="mute small" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.items)+'</span>':'')+'</div><span class="amt" style="color:var(--'+(t.type==='in'?'in':'out')+')">'+(t.type==='in'?'+':'−')+brl.format(t.amount)+'</span><button class="x" data-del="'+esc(t.id)+'" aria-label="Apagar">×</button></div>').join('');
+  const hasDemo=txs.some(t=>t.demo);
+  $('demoRow').innerHTML=(!txs.length?'<button class="btn ghost" id="demoOn">Carregar dados de exemplo</button>':'')+(hasDemo?'<button class="btn ghost" id="demoOff">Apagar dados de exemplo</button>':'');
+}
+function renderChips(){
+  const c=['Resuma meu mês','Onde posso economizar?','Compare com o mês anterior','Qual foi meu maior gasto?'];
+  $('chips').innerHTML=c.map(x=>'<button type="button" class="chip">'+esc(x)+'</button>').join('');
+}
+
+/* ---------- formulário ---------- */
+function fillCats(){
+  const l=type==='out'?CATS_OUT:CATS_IN;
+  $('fCat').innerHTML=l.map(c=>'<option>'+esc(c)+'</option>').join('');
+}
+function setType(t){
+  type=t;$('tpOut').classList.toggle('on',t==='out');$('tpIn').classList.toggle('on',t==='in');fillCats();
+}
+function openForm(){$('form').classList.add('open')}
+$('manual').onclick=e=>{e.preventDefault();openForm();$('fAmount').focus()};
+$('tpOut').onclick=()=>setType('out');
+$('tpIn').onclick=()=>setType('in');
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const amount=parseFloat($('fAmount').value.replace(/\./g,'').replace(',','.'))||parseFloat($('fAmount').value.replace(',','.'));
+  if(!(amount>0)||!$('fDesc').value.trim()||!$('fDate').value)return;
+  const d=$('fDate').value;
+  Store.put({id:newId(),type,amount:Math.round(amount*100)/100,desc:$('fDesc').value.trim(),place:$('fPlace').value.trim(),items:$('fItems').value.trim(),cat:$('fCat').value,date:d,created:Date.now()});
+  $('fAmount').value='';$('fDesc').value='';$('fPlace').value='';$('fItems').value='';
+  if(d.slice(0,7)!==month){month=d.slice(0,7);$('month').value=month;renderAll()}
+  $('nlMsg').textContent='Lançamento salvo.';
+};
+$('month').onchange=e=>{if(e.target.value){month=e.target.value;renderAll()}};
+document.addEventListener('click',e=>{
+  const del=e.target.closest&&e.target.closest('[data-del]');
+  if(del){Store.del(del.getAttribute('data-del'));return}
+  if(e.target.id==='demoOn')loadDemo();
+  if(e.target.id==='demoOff'){txs.filter(t=>t.demo).forEach(t=>Store.del(t.id))}
+  if(e.target.classList&&e.target.classList.contains('chip')){ask(e.target.textContent)}
+});
+
+/* ---------- exemplo ---------- */
+function loadDemo(){
+  const now=new Date(),items=[
+    ['in','Salário',5200,'Salário',1],['out','Aluguel',1500,'Moradia',5],['out','Condomínio',380,'Moradia',6],
+    ['out','Mercado semanal',312.4,'Mercado',3],['out','Mercado semanal',287.9,'Mercado',10],['out','Mercado semanal',341.2,'Mercado',17],
+    ['out','Netflix',55.9,'Assinaturas',8],['out','Spotify',21.9,'Assinaturas',8],['out','Academia',119,'Saúde',9],
+    ['out','Uber',23.5,'Transporte',4],['out','Uber',31,'Transporte',11],['out','Uber',18.7,'Transporte',15],['out','Combustível',210,'Transporte',12],
+    ['out','Almoço',38,'Alimentação',2],['out','iFood',64.8,'Alimentação',7],['out','Restaurante',142,'Alimentação',13],['out','Café',16,'Alimentação',14],['out','iFood',52.3,'Alimentação',18],
+    ['out','Cinema',48,'Lazer',16],['out','Show',220,'Lazer',20],['out','Tênis',349.9,'Compras',19],['out','Farmácia',87.6,'Saúde',21],['out','Curso online',89,'Educação',22]
+  ];
+  [0,1].forEach(back=>{
+    const dt=new Date(now.getFullYear(),now.getMonth()-back,1);
+    const ym=dt.getFullYear()+'-'+pad(dt.getMonth()+1);
+    const last=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();
+    items.forEach((it,k)=>{
+      const day=Math.min(it[4],last);
+      if(back===0&&dt.getMonth()===now.getMonth()&&day>now.getDate())return;
+      const f=back?1+((k*7)%5-2)/20:1;
+      Store.put({id:newId(),type:it[0],desc:it[1],amount:Math.round(it[2]*f*100)/100,cat:it[3],date:ym+'-'+pad(day),created:Date.now()+k,demo:true});
+    });
+  });
+}
+
+/* ---------- IA ---------- */
+const KEYN='fin_key';
+const getKey=()=>{try{return localStorage.getItem(KEYN)||''}catch(e){return ''}};
+async function callApi(model,messages,max,onText){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':getKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:max,messages,stream:!!onText})});
+  if(!r.ok){const e=new Error('api '+r.status);e.code=r.status===429?'rate_limited':(r.status===401||r.status===403?'not_granted':'error');throw e}
+  if(!onText){const j=await r.json();return (j.content||[]).map(c=>c.text||'').join('')}
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='';
+  for(;;){
+    const {done,value}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});let i;
+    while((i=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
+      if(line.startsWith('data:')){try{const ev=JSON.parse(line.slice(5));if(ev.type==='content_block_delta'&&ev.delta&&ev.delta.text){text+=ev.delta.text;onText({text})}}catch(e){}}
+    }
+  }
+  return text;
+}
+const toB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+async function getSample(){
+  if(!getKey())return null;
+  const f=async(input,opts)=>{
+    opts=opts||{};
+    let msgs=typeof input==='string'?[{role:'user',content:input}]:input;
+    if(opts.images&&opts.images.length){
+      const imgs=await Promise.all(opts.images.map(async b=>({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await toB64(b)}})));
+      const last=msgs[msgs.length-1];
+      msgs=msgs.slice(0,-1).concat({role:'user',content:imgs.concat([{type:'text',text:last.content}])});
+    }
+    const text=await callApi('claude-sonnet-5-5',msgs,1200,opts.onText);
+    return {text};
+  };
+  f.limits=async()=>({images:true});
+  f.json=async(input)=>{
+    const t=await callApi('claude-haiku-5-5',[{role:'user',content:input}],300,null);
+    const m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('json');return JSON.parse(m[0]);
+  };
+  return f;
+}
+$('nlBtn').onclick=parseNL;
+$('nl').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();parseNL()}});
+async function parseNL(){
+  const text=$('nl').value.trim();if(!text)return;
+  const msg=$('nlMsg'),btn=$('nlBtn');
+  const sample=await getSample();
+  if(!sample){msg.textContent='Para usar a IA, cadastre sua chave em Configurar IA (mais abaixo). Ou preencha manualmente.';openForm();return}
+  btn.disabled=true;msg.textContent='Entendendo…';
+  try{
+    const prompt='Hoje é '+todayStr()+'. Extraia UM lançamento financeiro do texto do usuário (pt-BR). Responda APENAS um JSON: {"type":"out"|"in","amount":número em reais,"desc":"descrição curta","place":"local/estabelecimento ou vazio","cat":categoria,"date":"AAAA-MM-DD"}. Categorias de gasto: '+CATS_OUT.join(', ')+'. Categorias de receita: '+CATS_IN.join(', ')+'. Resolva datas relativas (ontem, anteontem, sexta passada) a partir de hoje; sem data, use hoje.\n\nTexto: '+text;
+    const r=await sample.json(prompt,{modelTier:'quick'});
+    const t=r&&r.type==='in'?'in':'out';
+    setType(t);
+    const cats=t==='in'?CATS_IN:CATS_OUT;
+    $('fAmount').value=String(Number(r.amount)||'').replace('.',',');
+    $('fDesc').value=String(r.desc||text).slice(0,80);$('fPlace').value=String(r.place||'').slice(0,60);
+    $('fCat').value=cats.includes(r.cat)?r.cat:cats[cats.length-1];
+    $('fDate').value=/^\d{4}-\d{2}-\d{2}$/.test(r.date)?r.date:todayStr();
+    openForm();$('form').classList.add('flash');setTimeout(()=>$('form').classList.remove('flash'),1300);
+    msg.textContent='Confira os campos e toque em Salvar.';$('nl').value='';
+  }catch(e){
+    msg.textContent='Não consegui entender. Preencha manualmente.';openForm();
+  }
+  btn.disabled=false;
+}
+
+const history=[];
+function context(){
+  const cut=new Date();cut.setMonth(cut.getMonth()-6);
+  const from=cut.getFullYear()+'-'+pad(cut.getMonth()+1)+'-01';
+  const lines=txs.filter(t=>t.date>=from).sort((a,b)=>a.date.localeCompare(b.date)).slice(-400)
+    .map(t=>t.date+'|'+(t.type==='in'?'receita':'gasto')+'|'+t.cat+'|'+t.amount.toFixed(2)+'|'+t.desc+(t.place?' @ '+t.place:'')+(t.items?' ['+t.items+']':''));
+  const sm=m=>{const l=inMonth(m).filter(t=>t.type==='out');return m+': total gastos R$ '+sum(l).toFixed(2)+'; por categoria: '+byCat(l).map(([c,v])=>c+' '+v.toFixed(2)).join(', ')};
+  return 'Hoje é '+todayStr()+'. Mês em exibição: '+month+'.\n'+sm(month)+'\n'+sm(prevMonth(month))+'\n\nLançamentos (data|tipo|categoria|valor R$|descrição @ local [itens]):\n'+(lines.join('\n')||'(nenhum)');
+}
+function addMsg(cls,text){
+  const d=document.createElement('div');d.className='m '+cls;d.textContent=text;
+  $('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d;
+}
+let busy=false;
+async function ask(q){
+  q=q.trim();if(!q||busy)return;
+  const sample=await getSample();
+  addMsg('u',q);
+  if(!sample){addMsg('a','Para eu responder, cadastre sua chave da IA em Configurar IA, logo abaixo.');return}
+  if(!txs.length){addMsg('a','Você ainda não tem lançamentos. Adicione alguns (ou carregue os dados de exemplo) e pergunte de novo.');return}
+  busy=true;$('askBtn').disabled=true;
+  const el=addMsg('a','Pensando…');
+  const sys='Você é um assistente financeiro pessoal, simpático e direto. Responda em português do Brasil, em poucas frases curtas, com valores em R$. Use SOMENTE os dados fornecidos; se algo não estiver nos dados, diga isso. Não use markdown (sem **, #, tabelas); use texto simples e, se precisar listar, hífens. Dê dicas práticas só quando fizerem sentido. Não dê aconselhamento de investimento.';
+  const msgs=history.slice(-6).concat([{role:'user',content:sys+'\n\nDADOS:\n'+context()+'\n\nPERGUNTA: '+q}]);
+  try{
+    const r=await sample(msgs,{cache:false,onText:({text})=>{el.textContent=text;$('msgs').scrollTop=1e9}});
+    el.textContent=r.text;
+    history.push({role:'user',content:q},{role:'assistant',content:r.text});
+  }catch(e){
+    el.textContent=e&&e.code==='rate_limited'?'Muitas perguntas seguidas. Espere um pouco e tente de novo.':(e&&e.code==='not_granted'?'Chave da IA inválida. Confira em Configurar IA.':'Não consegui responder agora. Tente de novo.');
+  }
+  busy=false;$('askBtn').disabled=false;
+}
+$('askForm').onsubmit=e=>{e.preventDefault();const v=$('q').value;$('q').value='';ask(v)};
+
+/* ---------- foto do cupom ---------- */
+function shrink(file,max){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const k=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',0.85);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('img'))};
+    img.src=url;
+  });
+}
+$('photoBtn').onclick=()=>$('photo').click();
+$('photo').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const msg=$('nlMsg'),btn=$('photoBtn');
+  const sample=await getSample();
+  let ok=false;
+  try{ok=!!(sample&&sample.limits&&(await sample.limits()).images)}catch(err){}
+  if(!ok){msg.textContent='Ler foto não está disponível aqui'+(sample?'.':' sem a chave da IA.')+' Preencha manualmente.';openForm();return}
+  btn.disabled=true;msg.textContent='Lendo o cupom…';
+  try{
+    const blob=await shrink(f,1600);
+    const prompt='Esta é a foto de um cupom fiscal ou comprovante de compra do Brasil. Extraia e responda APENAS um JSON: {"amount":TOTAL pago em reais (número; 0 se não conseguir ler),"place":"nome do estabelecimento","desc":"resumo curto do que foi comprado, ex.: Compras de mercado, Almoço, Farmácia","cat":categoria,"date":"AAAA-MM-DD","items":"principais itens separados por vírgula, no máximo 200 caracteres"}. Categorias de gasto: '+CATS_OUT.join(', ')+'. Use o valor TOTAL pago, não subtotais nem troco. As datas do cupom costumam estar em dd/mm/aaaa. Hoje é '+todayStr()+'; se a data não estiver legível, use hoje. Campo ilegível: deixe vazio.';
+    const r=await sample(prompt,{images:[blob],cache:false});
+    const m=String(r.text).match(/\{[\s\S]*\}/);if(!m)throw new Error('json');
+    const j=JSON.parse(m[0]);
+    setType('out');
+    const amt=Number(j.amount)||0;
+    $('fAmount').value=amt?String(amt).replace('.',','):'';
+    $('fDesc').value=String(j.desc||'Compra').slice(0,80);
+    $('fPlace').value=String(j.place||'').slice(0,60);
+    $('fItems').value=String(j.items||'').slice(0,200);
+    $('fCat').value=CATS_OUT.includes(j.cat)?j.cat:'Outros';
+    $('fDate').value=/^\d{4}-\d{2}-\d{2}$/.test(j.date)?j.date:todayStr();
+    openForm();$('form').classList.add('flash');setTimeout(()=>$('form').classList.remove('flash'),1300);
+    msg.textContent=amt?'Confira os campos e toque em Salvar.':'Não consegui ler o total. Confira e preencha o valor.';
+  }catch(err){
+    msg.textContent='Não consegui ler a foto. Tente de novo com mais luz, ou preencha manualmente.';openForm();
+  }
+  btn.disabled=false;
+};
+
+/* ---------- microfone ---------- */
+function setupMic(btn,input,done){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  btn.onclick=()=>{
+    const msg='Sem microfone aqui. Toque no campo e use o microfone do teclado do celular.';
+    if(!SR){$('nlMsg').textContent=msg;return}
+    if(btn._r){btn._r.stop();return}
+    const r=new SR();r.lang='pt-BR';r.interimResults=true;r.continuous=false;
+    let failed=false;btn._r=r;btn.classList.add('rec');input.value='';
+    r.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript;input.value=t};
+    r.onerror=()=>{failed=true;$('nlMsg').textContent=msg};
+    r.onend=()=>{btn._r=null;btn.classList.remove('rec');if(!failed&&input.value.trim())done()};
+    try{r.start()}catch(e){btn._r=null;btn.classList.remove('rec');$('nlMsg').textContent=msg}
+  };
+}
+setupMic($('nlMic'),$('nl'),()=>parseNL());
+setupMic($('qMic'),$('q'),()=>{const v=$('q').value;$('q').value='';ask(v)});
+
+/* ---------- chave e backup ---------- */
+$('keySave').onclick=()=>{const v=$('keyIn').value.trim();if(!v)return;try{localStorage.setItem(KEYN,v)}catch(e){}$('keyIn').value='';$('keyMsg').textContent='Chave salva neste aparelho.'};
+$('keyClear').onclick=()=>{try{localStorage.removeItem(KEYN)}catch(e){}$('keyMsg').textContent='Chave removida.'};
+$('exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(txs)],{type:'application/json'}));
+  a.download='meu-dinheiro-backup.json';a.click();
+};
+$('impBtn').onclick=()=>$('imp').click();
+$('imp').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const a=JSON.parse(await f.text());
+    if(Array.isArray(a)){a.filter(t=>t&&t.id&&t.date&&t.amount>0).forEach(t=>Store.put(t))}
+  }catch(err){}
+  e.target.value='';
+};
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+
+/* ---------- início ---------- */
+$('month').value=month;$('fDate').value=todayStr();fillCats();renderAll();
+addMsg('a','Oi! Eu leio seus lançamentos e respondo sobre seus gastos. Toque numa sugestão ou escreva sua pergunta.');
+Store.init();
+})();
+</script>
+</body>
+</html>
